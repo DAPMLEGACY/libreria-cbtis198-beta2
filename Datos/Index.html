@@ -1,0 +1,1177 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- CORRECCIÓN #14: título consistente con el resto de la app -->
+<title>Biblioteca CBTis 198</title>
+
+<!-- Fuentes -->
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<link rel="icon" href="coyotes.png">
+
+<!-- Hoja de estilos separada -->
+<link rel="stylesheet" href="Style.css">
+
+<!-- CORRECCIÓN #3: librerías de exportar sin defer para que estén listas al usarlas -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════
+     ÁREA DE IMPRESIÓN (oculta; solo al imprimir)
+══════════════════════════════════════════ -->
+<div id="printArea"></div>
+
+<!-- ══════════════════════════════════════════
+     TOAST DE NOTIFICACIONES
+══════════════════════════════════════════ -->
+<div class="toast" id="toast"></div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: DETALLE / RESEÑA DEL LIBRO
+══════════════════════════════════════════ -->
+<div class="modal-overlay" id="bookDetailModal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+  <div class="modal book-detail-modal">
+    <div class="book-detail-spine" id="detailSpine">
+      <h2 id="detailTitle"></h2>
+    </div>
+    <div class="book-detail-meta" id="detailMeta"></div>
+    <p class="isbn-chip"        id="detailISBN"></p>
+    <div                         id="detailResena"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="closeDetailBtn">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: REGISTRAR PRÉSTAMO
+══════════════════════════════════════════ -->
+<div class="modal-overlay" id="loanModal" role="dialog" aria-modal="true" aria-labelledby="loanModalTitle">
+  <div class="modal">
+    <h3 id="loanModalTitle">📖 Registrar préstamo</h3>
+
+    <label for="loanStudent">Nombre del alumno</label>
+    <input type="text" id="loanStudent" placeholder="Nombre completo" maxlength="80" autocomplete="off">
+
+    <label for="loanControl">Número de control (14 dígitos)</label>
+    <input type="text" id="loanControl" placeholder="Ej. 23311051980775"
+           maxlength="14" pattern="\d{14}" inputmode="numeric" autocomplete="off">
+
+    <label for="loanDueDate">Fecha de devolución esperada</label>
+    <input type="date" id="loanDueDate">
+
+    <div class="modal-actions">
+      <button class="btn-cancel"  id="loanCancelBtn">Cancelar</button>
+      <button class="btn-primary" id="loanConfirmBtn">Confirmar préstamo</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     MODAL: COMPROBANTE DE PRÉSTAMO
+══════════════════════════════════════════ -->
+<div class="modal-overlay" id="comprobanteModal" role="dialog" aria-modal="true">
+  <div class="modal comprobante-modal">
+    <h3>🧾 Comprobante de préstamo</h3>
+    <div class="comprobante-box" id="comprobanteBox"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel"   id="closeComprobanteBtn">Cerrar</button>
+      <button class="btn-secondary" id="btnPrintComp">🖨️ Imprimir</button>
+      <button class="btn-primary"   id="btnPDFComp">⬇️ PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════
+     HEADER
+     CORRECCIÓN #13: inline style movido a clase CSS
+══════════════════════════════════════════ -->
+<header>
+  <div class="header-inner">
+    <div class="logo-box">
+      <img src="coyotes.png" alt="Escudo CBTis 198">
+    </div>
+    <div>
+      <!-- CORRECCIÓN #14: texto consistente con <title> -->
+      <h1>📚 Biblioteca CBTis 198</h1>
+      <span>Biblioteca Digital Escolar</span>
+    </div>
+  </div>
+</header>
+
+<!-- ══════════════════════════════════════════
+     BARRA DE BÚSQUEDA Y FILTROS
+══════════════════════════════════════════ -->
+<div class="search-bar" role="search">
+  <input type="text" id="searchInput"
+         placeholder="🔍 Buscar por título, autor o ISBN..."
+         aria-label="Buscar libros">
+
+  <select id="filterStatus" aria-label="Filtrar por estado">
+    <option value="all">Todos</option>
+    <option value="disponible">Disponibles</option>
+    <option value="prestado">En préstamo</option>
+  </select>
+
+  <select id="filterGenre" aria-label="Filtrar por género">
+    <option value="all">Todos los géneros</option>
+  </select>
+
+  <select class="sort-select" id="sortBy" aria-label="Ordenar por">
+    <option value="title">Título A-Z</option>
+    <option value="title-desc">Título Z-A</option>
+    <option value="author">Autor A-Z</option>
+    <option value="year-desc">Más reciente</option>
+    <option value="year-asc">Más antiguo</option>
+  </select>
+</div>
+
+<!-- ══════════════════════════════════════════
+     CONTENIDO PRINCIPAL
+══════════════════════════════════════════ -->
+<main class="main">
+
+  <!-- Alerta de red -->
+  <div class="error-network" id="networkError" role="alert">
+    ⚠️ Sin conexión con la base de datos. Verifica tu internet.
+  </div>
+
+  <h2 class="section-title">Catálogo</h2>
+
+  <!-- Estadísticas -->
+  <div class="stats" id="stats" aria-live="polite"></div>
+
+  <!-- Grid de libros -->
+  <div class="books-grid" id="booksGrid" role="list">
+    <div class="loading-msg">⏳ Cargando libros...</div>
+  </div>
+
+  <!-- ══════════════════════════════
+       PANEL DE ADMINISTRADOR
+  ══════════════════════════════ -->
+  <div class="admin-toggle">
+    <button class="admin-toggle-btn" id="adminToggleBtn">
+      🔐 Acceso Administrador
+    </button>
+  </div>
+
+  <section class="admin-panel" id="adminPanel" aria-label="Panel de administrador">
+
+    <div class="admin-header">
+      <h3>Panel de Administrador</h3>
+      <button class="logout-btn" id="logoutBtn" style="display:none">Cerrar sesión</button>
+    </div>
+
+    <!-- ── Login ── -->
+    <div class="login-box" id="loginBox">
+      <p>Ingresa con tu cuenta de administrador</p>
+      <label for="emailInput" class="visually-hidden">Correo</label>
+      <input type="email"    id="emailInput" placeholder="Correo electrónico" autocomplete="username">
+      <label for="passInput" class="visually-hidden">Contraseña</label>
+      <input type="password" id="passInput"  placeholder="Contraseña"         autocomplete="current-password">
+      <button class="btn-primary" id="loginBtn">Ingresar</button>
+      <span class="error-msg" id="loginError" role="alert"></span>
+    </div>
+
+    <!-- ── Contenido del admin (visible solo al iniciar sesión) ── -->
+    <div class="admin-content" id="adminContent">
+
+      <!-- Tabs de navegación -->
+      <nav class="admin-tabs" role="tablist">
+        <button class="tab-btn active" role="tab" aria-selected="true"  data-tab="alta">➕ Alta</button>
+        <button class="tab-btn"        role="tab" aria-selected="false" data-tab="gestion">📋 Gestión</button>
+        <button class="tab-btn"        role="tab" aria-selected="false" data-tab="historial">🕐 Historial</button>
+        <button class="tab-btn"        role="tab" aria-selected="false" data-tab="multas">💰 Multas</button>
+        <button class="tab-btn"        role="tab" aria-selected="false" data-tab="alumnos">👤 Alumnos</button>
+        <button class="tab-btn"        role="tab" aria-selected="false" data-tab="reportes">📊 Reportes</button>
+      </nav>
+
+      <!-- ── Tab: Alta de libro ── -->
+      <div class="tab-panel active" id="tab-alta" role="tabpanel">
+        <div class="admin-form">
+          <h4>➕ Alta de libro</h4>
+
+          <div class="form-row">
+            <input type="text" id="newTitle"  placeholder="Título del libro">
+            <input type="text" id="newAuthor" placeholder="Autor">
+          </div>
+
+          <div class="form-row three">
+            <input type="text"   id="newGenre" placeholder="Género (ej. Novela, Ciencia...)">
+            <input type="number" id="newYear"  placeholder="Año" min="1800">
+            <input type="text"   id="newISBN"  placeholder="ISBN (opcional)">
+          </div>
+
+          <div class="form-row">
+            <input type="number" id="newCopies"    placeholder="Nº de ejemplares"    min="1" max="99" value="1">
+            <input type="number" id="multaConfig"  placeholder="Multa por día ($)"   min="0" step="1" value="2">
+          </div>
+
+          <div class="color-row">
+            <input type="color" id="newColorPicker" value="#008f39" title="Color del lomo">
+            <input type="text"  id="newColorText"   placeholder="o escribe el color (ej. royalblue, #2d4a3e)">
+          </div>
+
+          <label style="font-size:.85rem;color:var(--muted);display:block;margin-bottom:.3rem;"
+                 for="newResena">Reseña del libro</label>
+          <div class="resena-gen-row">
+            <textarea id="newResena" placeholder="Escribe o genera una reseña con IA..."></textarea>
+            <button class="btn-ai" id="btnGenerarResena">✨ Generar con IA</button>
+          </div>
+
+          <button class="btn-primary" id="btnAgregar">Agregar libro</button>
+        </div>
+      </div>
+
+      <!-- ── Tab: Gestión ── -->
+      <div class="tab-panel" id="tab-gestion" role="tabpanel">
+        <div class="admin-form">
+          <h4>📋 Gestión de libros</h4>
+          <div class="admin-book-list" id="adminBookList"></div>
+        </div>
+      </div>
+
+      <!-- ── Tab: Historial ── -->
+      <div class="tab-panel" id="tab-historial" role="tabpanel">
+        <div class="admin-form">
+          <h4>🕐 Historial de préstamos</h4>
+          <div class="history-filters">
+            <input type="text" id="histSearchInput"
+                   placeholder="🔍 Buscar alumno, control o libro..."
+                   aria-label="Buscar en historial">
+            <select id="histFilterAction" aria-label="Filtrar acción">
+              <option value="all">Todos</option>
+              <option value="prestado">Prestados</option>
+              <option value="devuelto">Devueltos</option>
+            </select>
+          </div>
+          <div class="admin-book-list" id="historyList"></div>
+        </div>
+      </div>
+
+      <!-- ── Tab: Multas ── -->
+      <div class="tab-panel" id="tab-multas" role="tabpanel">
+        <div class="admin-form">
+          <h4>💰 Multas por préstamos vencidos</h4>
+          <div class="admin-book-list" id="multasList"></div>
+        </div>
+      </div>
+
+      <!-- ── Tab: Alumnos ── -->
+      <div class="tab-panel" id="tab-alumnos" role="tabpanel">
+        <div class="admin-form">
+          <h4>👤 Consultar alumno</h4>
+          <div class="alumno-search-row">
+            <input type="text" id="alumnoSearchInput"
+                   placeholder="Nombre o número de control..."
+                   aria-label="Buscar alumno">
+            <button class="btn-primary" id="btnBuscarAlumno">Buscar</button>
+          </div>
+          <div id="alumnoResult" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <!-- ── Tab: Reportes ── -->
+      <div class="tab-panel" id="tab-reportes" role="tabpanel">
+        <div class="admin-form">
+          <h4>📊 Exportar reportes</h4>
+          <p style="font-size:.85rem;color:var(--muted);margin-bottom:1rem;">
+            Descarga el inventario o historial de préstamos.
+          </p>
+          <div class="export-row">
+            <button class="btn-export" id="btnExcelInventario">📗 Inventario (.xlsx)</button>
+            <button class="btn-export" id="btnPDFInventario">📄 Inventario (.pdf)</button>
+            <button class="btn-export" id="btnExcelHistorial">📘 Historial (.xlsx)</button>
+            <button class="btn-export" id="btnPDFHistorial">📄 Historial (.pdf)</button>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /admin-content -->
+  </section><!-- /admin-panel -->
+</main>
+
+<!-- ══════════════════════════════════════════
+     JAVASCRIPT PRINCIPAL (módulo ES)
+══════════════════════════════════════════ -->
+<script type="module">
+
+/* ── Imports Firebase ── */
+import { initializeApp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, collection, addDoc, deleteDoc,
+  doc, updateDoc, onSnapshot, serverTimestamp, query, orderBy, limit
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {
+  getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+/*
+ * CORRECCIÓN #2: nombre de archivo con mayúscula inicial consistente.
+ * IMPORTANTE: el archivo en el servidor DEBE llamarse exactamente
+ * "Validaciones.js" (con V mayúscula) para que este import funcione
+ * en servidores Linux (case-sensitive).
+ */
+import {
+  validarAlta, validarPrestamo, limiteAlcanzado,
+  isValidColor, today, isOverdue, diasVencido,
+  calcMulta, copiasDisponibles, esc, rgbToHex,
+  setBtnLoading, showToast
+} from './Validaciones.js';
+
+/* ══════════════════════════════
+   CONFIGURACIÓN FIREBASE
+   CORRECCIÓN #1: Las credenciales de Firebase están aquí pero son
+   seguras siempre que configures las Reglas de Firestore y
+   restrinjas el dominio autorizado en Firebase Console →
+   Authentication → Settings → Authorized domains.
+   Nunca expongas una Service Account key en el frontend.
+══════════════════════════════ */
+const firebaseConfig = {
+  apiKey:            "AIzaSyCsmsvkh_fAua8PnmKVyv2hOiHYnlm16Mg",
+  authDomain:        "libreriacbtis198.firebaseapp.com",
+  projectId:         "libreriacbtis198",
+  storageBucket:     "libreriacbtis198.firebasestorage.app",
+  messagingSenderId: "629699951264",
+  appId:             "1:629699951264:web:b15799c447903b880367c5"
+};
+const app  = initializeApp(firebaseConfig);
+const db   = getFirestore(app);
+const auth = getAuth(app);
+
+/*
+ * URL del proxy PHP que oculta la API Key de Anthropic.
+ * Si usas GitHub Pages cambia esta URL a la dirección completa
+ * de tu servidor PHP (Hostinger, cPanel, etc.).
+ * Ejemplo: 'https://tu-servidor.com/api/Resena.php'
+ */
+const RESENA_API_URL = './api/Resena.php';
+
+/* ══════════════════════════════
+   ESTADO GLOBAL
+══════════════════════════════ */
+let books        = [];
+let loanHistory  = [];
+let adminLoggedIn = false;
+let pendingLoanId = null;
+let lastLoanData  = null;
+let activeTab     = 'alta';
+
+/* ── Año máximo dinámico ── */
+document.getElementById('newYear').max = new Date().getFullYear() + 1;
+
+/* ══════════════════════════════
+   COLOR PICKER SINCRONIZADO
+══════════════════════════════ */
+document.getElementById('newColorPicker').addEventListener('input', e => {
+  document.getElementById('newColorText').value = e.target.value;
+});
+document.getElementById('newColorText').addEventListener('input', e => {
+  const val = e.target.value.trim();
+  if (val && isValidColor(val)) {
+    const h = rgbToHex(val);
+    if (h) document.getElementById('newColorPicker').value = h;
+  }
+});
+
+/* ══════════════════════════════
+   TABS
+══════════════════════════════ */
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.classList.remove('active');
+      b.setAttribute('aria-selected', 'false');
+    });
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+
+    btn.classList.add('active');
+    btn.setAttribute('aria-selected', 'true');
+    activeTab = btn.dataset.tab;
+    document.getElementById('tab-' + activeTab).classList.add('active');
+
+    if (activeTab === 'historial') renderHistory();
+    if (activeTab === 'multas')    renderMultas();
+    if (activeTab === 'gestion')   renderAdminList();
+  });
+});
+
+/* ── Cerrar modales con Escape ── */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  document.querySelectorAll('.modal-overlay.visible')
+    .forEach(m => m.classList.remove('visible'));
+  pendingLoanId = null;
+});
+
+/* ══════════════════════════════
+   AUTENTICACIÓN
+══════════════════════════════ */
+onAuthStateChanged(auth, user => {
+  if (user) {
+    adminLoggedIn = true;
+    document.getElementById('loginBox').style.display   = 'none';
+    document.getElementById('adminContent').classList.add('visible');
+    document.getElementById('logoutBtn').style.display  = 'inline-block';
+    renderAdminList();
+    renderMultas();
+  } else {
+    adminLoggedIn = false;
+    document.getElementById('loginBox').style.display   = 'flex';
+    document.getElementById('adminContent').classList.remove('visible');
+    document.getElementById('logoutBtn').style.display  = 'none';
+  }
+});
+
+document.getElementById('loginBtn').addEventListener('click', async () => {
+  const email = document.getElementById('emailInput').value.trim();
+  const pass  = document.getElementById('passInput').value;
+  const btn   = document.getElementById('loginBtn');
+  const err   = document.getElementById('loginError');
+  err.textContent = '';
+
+  if (!email || !pass) { err.textContent = 'Ingresa correo y contraseña.'; return; }
+  setBtnLoading(btn, true, 'Ingresar');
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+  } catch (e) {
+    // CORRECCIÓN #11: se loguea el error real para diagnóstico
+    console.error('[Auth error]', e);
+    const msgs = {
+      'auth/user-not-found':     'Usuario no encontrado.',
+      'auth/wrong-password':     'Contraseña incorrecta.',
+      'auth/invalid-email':      'Correo inválido.',
+      'auth/too-many-requests':  'Demasiados intentos. Espera un momento.',
+      'auth/invalid-credential': 'Credenciales incorrectas.',
+    };
+    err.textContent = msgs[e.code] || 'Error de autenticación.';
+    setBtnLoading(btn, false, 'Ingresar');
+  }
+});
+document.getElementById('passInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('loginBtn').click();
+});
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  await signOut(auth);
+  showToast('Sesión cerrada.');
+});
+document.getElementById('adminToggleBtn').addEventListener('click', () => {
+  document.getElementById('adminPanel').classList.toggle('visible');
+});
+
+/* ══════════════════════════════
+   FIRESTORE: ESCUCHA EN TIEMPO REAL
+══════════════════════════════ */
+onSnapshot(collection(db, "books"), snap => {
+  books = snap.docs.map(d => ({ firebaseId: d.id, ...d.data() }));
+  refresh();
+}, (e) => {
+  // CORRECCIÓN #11: loguear el error de red
+  console.error('[Firestore books error]', e);
+  document.getElementById('networkError').classList.add('visible');
+});
+
+onSnapshot(
+  query(collection(db, "loanHistory"), orderBy("timestamp", "desc"), limit(200)),
+  snap => {
+    loanHistory = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (adminLoggedIn) {
+      if (activeTab === 'historial') renderHistory();
+      if (activeTab === 'multas')    renderMultas();
+    }
+  },
+  (e) => {
+    console.error('[Firestore history error]', e);
+  }
+);
+
+/* ══════════════════════════════
+   RESEÑA CON IA (vía PHP proxy)
+══════════════════════════════ */
+async function generarResena(title, author, genre) {
+  const res = await fetch(RESENA_API_URL, {
+    method:  'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body:    JSON.stringify({ title, author, genre }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  if (data.error) throw new Error(data.error);
+  return data.resena || '';
+}
+
+document.getElementById('btnGenerarResena').addEventListener('click', async () => {
+  const title  = document.getElementById('newTitle').value.trim();
+  const author = document.getElementById('newAuthor').value.trim();
+  const genre  = document.getElementById('newGenre').value.trim();
+  if (!title || !author) { showToast('Escribe el título y autor primero.', 'err'); return; }
+
+  const btn = document.getElementById('btnGenerarResena');
+  setBtnLoading(btn, true, '✨ Generando...');
+  try {
+    const text = await generarResena(title, author, genre);
+    if (text) { document.getElementById('newResena').value = text; showToast('✅ Reseña generada.'); }
+    else showToast('No se pudo generar la reseña.', 'err');
+  } catch (e) {
+    showToast('❌ Error al generar la reseña.', 'err');
+    console.error('[generarResena]', e);
+  } finally {
+    setBtnLoading(btn, false, '✨ Generar con IA');
+  }
+});
+
+/* ══════════════════════════════
+   AGREGAR LIBRO
+══════════════════════════════ */
+document.getElementById('btnAgregar').addEventListener('click', async () => {
+  const title   = document.getElementById('newTitle').value.trim();
+  const author  = document.getElementById('newAuthor').value.trim();
+  const year    = document.getElementById('newYear').value;
+  const isbn    = document.getElementById('newISBN').value.trim();
+  const copies  = parseInt(document.getElementById('newCopies').value) || 1;
+  const multa   = parseFloat(document.getElementById('multaConfig').value) || 2;
+  const genre   = document.getElementById('newGenre').value.trim();
+  const resena  = document.getElementById('newResena').value.trim();
+  const colorTx = document.getElementById('newColorText').value.trim();
+  const colorPk = document.getElementById('newColorPicker').value;
+  const color   = colorTx && isValidColor(colorTx) ? colorTx : colorPk;
+
+  /* Validar con Validaciones.js */
+  const v = validarAlta({ title, author, year });
+  if (!v.ok) { showToast(v.msg, 'err'); return; }
+
+  const btn = document.getElementById('btnAgregar');
+  setBtnLoading(btn, true, 'Agregar libro');
+  try {
+    await addDoc(collection(db, "books"), {
+      title, author, genre: genre || 'General',
+      year: parseInt(year), isbn: isbn || '',
+      copies, multaDiaria: multa, resena: resena || '',
+      color, status: 'disponible', createdAt: serverTimestamp(),
+    });
+    ['newTitle','newAuthor','newGenre','newYear','newISBN',
+     'newCopies','newResena','newColorText'].forEach(id => {
+       document.getElementById(id).value = '';
+     });
+    document.getElementById('newColorPicker').value = '#008f39';
+    document.getElementById('multaConfig').value    = '2';
+    showToast('✅ Libro agregado correctamente.');
+  } catch (e) {
+    // CORRECCIÓN #11: loguear error real
+    console.error('[addDoc books]', e);
+    showToast('❌ Error al agregar el libro.', 'err');
+  } finally {
+    setBtnLoading(btn, false, 'Agregar libro');
+  }
+});
+
+/* ══════════════════════════════
+   ELIMINAR LIBRO
+══════════════════════════════ */
+window.removeBook = async function (firebaseId, btn) {
+  if (!confirm('¿Dar de baja este libro? No se puede deshacer.')) return;
+  setBtnLoading(btn, true, 'Dar de baja');
+  try {
+    await deleteDoc(doc(db, "books", firebaseId));
+    showToast('🗑️ Libro dado de baja.');
+  } catch (e) {
+    console.error('[deleteDoc books]', e);
+    showToast('❌ Error al eliminar.', 'err');
+    setBtnLoading(btn, false, 'Dar de baja');
+  }
+};
+
+/* ══════════════════════════════
+   MODAL: PRÉSTAMO
+══════════════════════════════ */
+window.openLoanModal = function (firebaseId) {
+  pendingLoanId = firebaseId;
+  const tomorrow = new Date();
+  tomorrow.setDate(tomorrow.getDate() + 1);
+  document.getElementById('loanDueDate').min   = tomorrow.toISOString().split('T')[0];
+  document.getElementById('loanDueDate').value  = '';
+  document.getElementById('loanStudent').value  = '';
+  document.getElementById('loanControl').value  = '';
+  document.getElementById('loanModal').classList.add('visible');
+};
+document.getElementById('loanCancelBtn').addEventListener('click', () => {
+  document.getElementById('loanModal').classList.remove('visible');
+  pendingLoanId = null;
+});
+document.getElementById('loanModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('loanModal')) {
+    document.getElementById('loanModal').classList.remove('visible');
+    pendingLoanId = null;
+  }
+});
+
+document.getElementById('loanConfirmBtn').addEventListener('click', async () => {
+  const student = document.getElementById('loanStudent').value.trim();
+  const control = document.getElementById('loanControl').value.trim();
+  const dueDate = document.getElementById('loanDueDate').value;
+
+  /* Validar con Validaciones.js */
+  const v = validarPrestamo({ student, control, dueDate });
+  if (!v.ok) { showToast(v.msg, 'err'); return; }
+
+  if (limiteAlcanzado(books, control, pendingLoanId)) {
+    showToast(`❌ ${student} ya tiene 3 libros prestados (límite).`, 'err'); return;
+  }
+
+  const b = books.find(x => x.firebaseId === pendingLoanId);
+  if (!b) return;
+
+  const btn = document.getElementById('loanConfirmBtn');
+  setBtnLoading(btn, true, 'Confirmar préstamo');
+  try {
+    const fecha = today();
+    await updateDoc(doc(db, "books", pendingLoanId), {
+      status: 'prestado', loanStudent: student,
+      loanControl: control, loanDate: fecha, loanDueDate: dueDate,
+    });
+    await addDoc(collection(db, "loanHistory"), {
+      bookId: pendingLoanId, bookTitle: b.title,
+      student, control, loanDate: fecha, dueDate,
+      action: 'prestado', timestamp: serverTimestamp(),
+    });
+    document.getElementById('loanModal').classList.remove('visible');
+    lastLoanData  = { bookTitle: b.title, student, control, loanDate: fecha, dueDate, isbn: b.isbn || '' };
+    pendingLoanId = null;
+    showToast(`📖 Prestado a ${student}`);
+    showComprobante();
+  } catch (e) {
+    console.error('[loanConfirm]', e);
+    showToast('❌ Error al registrar el préstamo.', 'err');
+  } finally {
+    setBtnLoading(btn, false, 'Confirmar préstamo');
+  }
+});
+
+/* ══════════════════════════════
+   COMPROBANTE
+══════════════════════════════ */
+function showComprobante() {
+  if (!lastLoanData) return;
+  const d = lastLoanData;
+  document.getElementById('comprobanteBox').innerHTML = `
+    <h4>📚 CBTis 198 — Comprobante de Préstamo</h4>
+    <div class="comp-row"><span>Libro</span>      <span>${esc(d.bookTitle)}</span></div>
+    ${d.isbn ? `<div class="comp-row"><span>ISBN</span><span>${esc(d.isbn)}</span></div>` : ''}
+    <div class="comp-row"><span>Alumno</span>     <span>${esc(d.student)}</span></div>
+    <div class="comp-row"><span>N° Control</span> <span>${esc(d.control)}</span></div>
+    <div class="comp-row"><span>Préstamo</span>   <span>${esc(d.loanDate)}</span></div>
+    <div class="comp-row"><span>Devolución</span> <span>${esc(d.dueDate)}</span></div>
+    <div style="margin-top:1rem;font-size:.75rem;color:var(--muted);text-align:center;">
+      Conserva este comprobante hasta devolver el libro.
+    </div>`;
+  document.getElementById('comprobanteModal').classList.add('visible');
+}
+document.getElementById('closeComprobanteBtn').addEventListener('click', () => {
+  document.getElementById('comprobanteModal').classList.remove('visible');
+});
+
+document.getElementById('btnPrintComp').addEventListener('click', () => {
+  const d = lastLoanData;
+  document.getElementById('printArea').innerHTML = `
+    <div style="font-family:'DM Sans',sans-serif;max-width:400px;margin:0 auto;padding:2rem;border:2px dashed #ccc;border-radius:10px;">
+      <h2 style="font-family:'Playfair Display',serif;color:#008f39;text-align:center;margin-bottom:1rem;">
+        📚 CBTis 198 — Comprobante de Préstamo
+      </h2>
+      <table style="width:100%;border-collapse:collapse;font-size:.9rem;">
+        <tr><td style="color:#666;padding:6px 0;">Libro</td>      <td style="font-weight:600;text-align:right;">${esc(d.bookTitle)}</td></tr>
+        ${d.isbn ? `<tr><td style="color:#666;padding:6px 0;">ISBN</td><td style="text-align:right;">${esc(d.isbn)}</td></tr>` : ''}
+        <tr><td style="color:#666;padding:6px 0;">Alumno</td>     <td style="text-align:right;">${esc(d.student)}</td></tr>
+        <tr><td style="color:#666;padding:6px 0;">N° Control</td> <td style="text-align:right;">${esc(d.control)}</td></tr>
+        <tr><td style="color:#666;padding:6px 0;">Préstamo</td>   <td style="text-align:right;">${esc(d.loanDate)}</td></tr>
+        <tr><td style="color:#666;padding:6px 0;">Devolución</td> <td style="text-align:right;">${esc(d.dueDate)}</td></tr>
+      </table>
+      <p style="font-size:.75rem;color:#999;text-align:center;margin-top:1rem;">
+        Conserva este comprobante hasta devolver el libro.
+      </p>
+    </div>`;
+  window.print();
+});
+
+document.getElementById('btnPDFComp').addEventListener('click', () => {
+  const d = lastLoanData;
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ unit: 'mm', format: 'a6' });
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(0, 143, 57);
+  pdf.text('CBTis 198 - Comprobante de Prestamo', 14, 16);
+  pdf.setDrawColor(0, 143, 57); pdf.setLineWidth(.5); pdf.line(14, 20, 130, 20);
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(9); pdf.setTextColor(40, 40, 40);
+  const rows = [
+    ['Libro', d.bookTitle],
+    ...(d.isbn ? [['ISBN', d.isbn]] : []),
+    ['Alumno', d.student],
+    ['No. Control', d.control],
+    ['Fecha prestamo', d.loanDate],
+    ['Fecha devolucion', d.dueDate],
+  ];
+  let y = 28;
+  rows.forEach(([k, v]) => {
+    pdf.setTextColor(120, 120, 120); pdf.text(k + ':', 14, y);
+    pdf.setTextColor(20, 20, 20);   pdf.text(String(v), 58, y);
+    y += 9;
+  });
+  pdf.setFontSize(7); pdf.setTextColor(150, 150, 150);
+  pdf.text('Conserva este comprobante hasta devolver el libro.', 14, y + 6);
+  pdf.save(`comprobante_${d.control}_${d.loanDate}.pdf`);
+});
+
+/* ══════════════════════════════
+   DEVOLVER LIBRO
+   CORRECCIÓN #5: guardar snapshot inmutable de los datos del libro
+   antes de actualizar Firestore para evitar race condition en
+   el mensaje del toast y el cálculo de multa.
+══════════════════════════════ */
+window.returnBook = async function (firebaseId, btn) {
+  const b = books.find(x => x.firebaseId === firebaseId);
+  if (!b) return;
+
+  // Capturar datos relevantes ANTES de cualquier operación async
+  const yaVencido = isOverdue(b);
+  const multa     = yaVencido ? calcMulta(b) : '0.00';
+  const titulo    = b.title;
+  const student   = b.loanStudent || '';
+  const control   = b.loanControl || '';
+
+  setBtnLoading(btn, true, 'Devolver');
+  try {
+    await updateDoc(doc(db, "books", firebaseId), {
+      status: 'disponible', loanStudent: null,
+      loanControl: null, loanDate: null, loanDueDate: null,
+    });
+    await addDoc(collection(db, "loanHistory"), {
+      bookId: firebaseId, bookTitle: titulo,
+      student, control,
+      returnDate: today(), multaCobrada: multa,
+      action: 'devuelto', timestamp: serverTimestamp(),
+    });
+    // CORRECCIÓN #5: usamos las variables capturadas, no b.status (ya cambió)
+    showToast(yaVencido
+      ? `✅ Devuelto — Multa cobrada: $${multa}`
+      : `✅ "${titulo}" devuelto.`
+    );
+  } catch (e) {
+    console.error('[returnBook]', e);
+    showToast('❌ Error al devolver.', 'err');
+    setBtnLoading(btn, false, 'Devolver');
+  }
+};
+
+/* ══════════════════════════════
+   MODAL: DETALLE / RESEÑA
+   CORRECCIÓN #9: sanitizar el color leído de Firestore antes de
+   usarlo en style para prevenir inyección CSS.
+══════════════════════════════ */
+window.openBookDetail = async function (firebaseId) {
+  const b = books.find(x => x.firebaseId === firebaseId);
+  if (!b) return;
+
+  // CORRECCIÓN #9: solo aplicar el color si es un valor CSS válido
+  const colorSeguro = isValidColor(b.color) ? b.color : '#008f39';
+  document.getElementById('detailSpine').style.background = colorSeguro;
+  document.getElementById('detailTitle').textContent      = b.title;
+  document.getElementById('detailISBN').textContent       = b.isbn ? `ISBN: ${b.isbn}` : '';
+
+  const ov  = isOverdue(b);
+  const bc  = b.status === 'disponible' ? 'badge-avail' : (ov ? 'badge-overdue' : 'badge-lend');
+  const bt  = b.status === 'disponible' ? '✓ Disponible' : (ov ? '⚠️ Vencido' : '⏳ En préstamo');
+  const { disponibles, total } = copiasDisponibles(books, b);
+  const copiasInfo = total > 1 ? `<span class="detail-chip">📦 ${disponibles}/${total} copias</span>` : '';
+
+  document.getElementById('detailMeta').innerHTML = [
+    `<span class="detail-chip">✍️ ${esc(b.author)}</span>`,
+    `<span class="detail-chip">📚 ${esc(b.genre)}</span>`,
+    `<span class="detail-chip">📅 ${b.year}</span>`,
+    copiasInfo,
+    `<span class="badge ${bc}">${bt}</span>`,
+  ].join('');
+
+  const resenaDiv = document.getElementById('detailResena');
+  if (b.resena && b.resena !== 'FAILED') {
+    resenaDiv.innerHTML = `<div class="resena-text">${esc(b.resena)}</div>`;
+  } else if (b.resena === 'FAILED') {
+    resenaDiv.innerHTML = `<div class="resena-text" style="color:var(--muted)">Sin reseña disponible.</div>`;
+  } else {
+    resenaDiv.innerHTML = `<div class="resena-loading"><span class="resena-spinner"></span>&nbsp;Generando reseña...</div>`;
+    try {
+      const text = await generarResena(b.title, b.author, b.genre);
+      if (text) {
+        resenaDiv.innerHTML = `<div class="resena-text">${esc(text)}</div>`;
+        await updateDoc(doc(db, "books", firebaseId), { resena: text });
+      } else {
+        resenaDiv.innerHTML = `<div class="resena-text" style="color:var(--muted)">Sin reseña disponible.</div>`;
+        await updateDoc(doc(db, "books", firebaseId), { resena: 'FAILED' });
+      }
+    } catch (e) {
+      console.error('[generarResena detail]', e);
+      resenaDiv.innerHTML = `<div class="resena-text" style="color:var(--muted)">No se pudo cargar la reseña.</div>`;
+      await updateDoc(doc(db, "books", firebaseId), { resena: 'FAILED' });
+    }
+  }
+  document.getElementById('bookDetailModal').classList.add('visible');
+};
+
+document.getElementById('closeDetailBtn').addEventListener('click', () => {
+  document.getElementById('bookDetailModal').classList.remove('visible');
+});
+document.getElementById('bookDetailModal').addEventListener('click', e => {
+  if (e.target === document.getElementById('bookDetailModal'))
+    document.getElementById('bookDetailModal').classList.remove('visible');
+});
+
+/* ══════════════════════════════
+   BUSCAR ALUMNO
+══════════════════════════════ */
+document.getElementById('btnBuscarAlumno').addEventListener('click', () => {
+  const q   = document.getElementById('alumnoSearchInput').value.trim().toLowerCase();
+  const res = document.getElementById('alumnoResult');
+  if (!q) { res.innerHTML = ''; return; }
+
+  const prestados  = books.filter(b =>
+    b.status === 'prestado' &&
+    (b.loanStudent?.toLowerCase().includes(q) || b.loanControl?.toLowerCase().includes(q))
+  );
+  const histAlumno = loanHistory.filter(h =>
+    h.student?.toLowerCase().includes(q) || h.control?.toLowerCase().includes(q)
+  );
+
+  if (!prestados.length && !histAlumno.length) {
+    res.innerHTML = '<div class="alumno-result"><div class="ar-title" style="color:var(--muted)">Sin resultados.</div></div>';
+    return;
+  }
+
+  const datos  = prestados[0] || histAlumno[0];
+  const nombre = datos?.loanStudent || datos?.student || '—';
+  const ctrl   = datos?.loanControl || datos?.control || '—';
+
+  res.innerHTML = `
+    <div class="alumno-result">
+      <div class="ar-title">👤 ${esc(nombre)} · ${esc(ctrl)}</div>
+      <div style="margin-top:.5rem;font-weight:500;font-size:.85rem;color:var(--accent);">
+        Libros prestados actualmente (${prestados.length}/3):
+      </div>
+      ${prestados.length === 0
+        ? '<div class="ar-item">— Ninguno actualmente —</div>'
+        : prestados.map(b => {
+            const ov = isOverdue(b);
+            return `<div class="ar-item">${ov ? '⚠️' : '📖'}
+              <strong>${esc(b.title)}</strong> · Devolver: ${esc(b.loanDueDate)}
+              ${ov ? ` · Multa: $${calcMulta(b)}` : ''}
+            </div>`;
+          }).join('')
+      }
+      <div style="margin-top:.75rem;font-weight:500;font-size:.85rem;color:var(--accent);">
+        Historial (${histAlumno.length} registros):
+      </div>
+      ${histAlumno.slice(0, 10).map(h => `
+        <div class="ar-item">
+          ${h.action === 'prestado' ? '📤' : '📥'}
+          ${esc(h.bookTitle)} · ${h.action === 'prestado' ? esc(h.loanDate) : esc(h.returnDate)}
+        </div>`).join('')
+      }
+    </div>`;
+});
+document.getElementById('alumnoSearchInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('btnBuscarAlumno').click();
+});
+
+/* ══════════════════════════════
+   FILTROS
+   CORRECCIÓN #12: los listeners del historial solo llaman
+   renderHistory si el tab está activo y el admin está logueado.
+══════════════════════════════ */
+document.getElementById('searchInput').addEventListener('input', renderBooks);
+document.getElementById('filterStatus').addEventListener('change', renderBooks);
+document.getElementById('filterGenre').addEventListener('change', renderBooks);
+document.getElementById('sortBy').addEventListener('change', renderBooks);
+document.getElementById('histSearchInput').addEventListener('input', () => {
+  if (adminLoggedIn && activeTab === 'historial') renderHistory();
+});
+document.getElementById('histFilterAction').addEventListener('change', () => {
+  if (adminLoggedIn && activeTab === 'historial') renderHistory();
+});
+
+/* ══════════════════════════════
+   RENDER: GÉNEROS
+══════════════════════════════ */
+function populateGenreFilter() {
+  const genres = [...new Set(books.map(b => b.genre))].sort();
+  const sel    = document.getElementById('filterGenre');
+  const cur    = sel.value;
+  sel.innerHTML = '<option value="all">Todos los géneros</option>';
+  genres.forEach(g => {
+    const o = document.createElement('option');
+    o.value = g; o.textContent = g;
+    if (g === cur) o.selected = true;
+    sel.appendChild(o);
+  });
+}
+
+/* ══════════════════════════════
+   RENDER: ESTADÍSTICAS
+══════════════════════════════ */
+function renderStats() {
+  const total = books.length;
+  const avail = books.filter(b => b.status === 'disponible').length;
+  const lent  = books.filter(b => b.status === 'prestado').length;
+  const ov    = books.filter(b => isOverdue(b)).length;
+  document.getElementById('stats').innerHTML = `
+    <div class="stat-card"><div class="num">${total}</div><div class="label">Total libros</div></div>
+    <div class="stat-card"><div class="num">${avail}</div><div class="label">Disponibles</div></div>
+    <div class="stat-card"><div class="num">${lent}</div> <div class="label">En préstamo</div></div>
+    ${ov ? `<div class="stat-card"><div class="num" style="color:var(--danger)">${ov}</div><div class="label">Vencidos</div></div>` : ''}`;
+}
+
+/* ══════════════════════════════
+   RENDER: CATÁLOGO PÚBLICO
+   CORRECCIÓN #9: sanitizar color antes de insertarlo en style
+══════════════════════════════ */
+function renderBooks() {
+  const q      = document.getElementById('searchInput').value.toLowerCase();
+  const status = document.getElementById('filterStatus').value;
+  const genre  = document.getElementById('filterGenre').value;
+  const sort   = document.getElementById('sortBy').value;
+  const grid   = document.getElementById('booksGrid');
+
+  let filtered = books.filter(b => {
+    const mq = b.title.toLowerCase().includes(q)
+             || b.author.toLowerCase().includes(q)
+             || (b.isbn || '').toLowerCase().includes(q);
+    return mq && (status === 'all' || b.status === status)
+               && (genre  === 'all' || b.genre  === genre);
+  });
+
+  filtered.sort((a, b) => {
+    if (sort === 'title')      return a.title.localeCompare(b.title);
+    if (sort === 'title-desc') return b.title.localeCompare(a.title);
+    if (sort === 'author')     return a.author.localeCompare(b.author);
+    if (sort === 'year-desc')  return (b.year || 0) - (a.year || 0);
+    if (sort === 'year-asc')   return (a.year || 0) - (b.year || 0);
+    return 0;
+  });
+
+  if (!filtered.length) {
+    grid.innerHTML = '<div class="no-results">📭 No se encontraron libros.</div>'; return;
+  }
+
+  grid.innerHTML = filtered.map(b => {
+    const ov          = isOverdue(b);
+    const bc          = b.status === 'disponible' ? 'badge-avail' : (ov ? 'badge-overdue' : 'badge-lend');
+    const bt          = b.status === 'disponible' ? '✓ Disponible' : (ov ? '⚠️ Vencido' : '⏳ En préstamo');
+    const { disponibles, total } = copiasDisponibles(books, b);
+    const copiasStr   = total > 1
+      ? `<div class="book-copies">📦 ${disponibles}/${total} copias disponibles</div>`
+      : '';
+    // CORRECCIÓN #9: validar color antes de usarlo en style attribute
+    const colorSeguro = isValidColor(b.color) ? b.color : '#008f39';
+    return `
+      <div class="book-card" onclick="openBookDetail('${b.firebaseId}')" role="listitem" tabindex="0"
+           onkeydown="if(event.key==='Enter') openBookDetail('${b.firebaseId}')">
+        <div class="book-spine" style="background:${colorSeguro};">
+          <div class="book-spine-title">${esc(b.title)}</div>
+        </div>
+        <div class="book-info">
+          <div class="book-title">${esc(b.title)}</div>
+          <div class="book-author">${esc(b.author)}</div>
+          <div class="book-genre">${esc(b.genre)} · ${b.year}</div>
+          ${copiasStr}
+          <span class="badge ${bc}">${bt}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+/* ══════════════════════════════
+   RENDER: LISTA ADMIN
+   CORRECCIÓN #9: sanitizar color en admin list también
+══════════════════════════════ */
+function renderAdminList() {
+  const list = document.getElementById('adminBookList');
+  if (!books.length) {
+    list.innerHTML = '<p style="color:var(--muted);font-size:.9rem;">No hay libros registrados.</p>'; return;
+  }
+  list.innerHTML = [...books].sort((a, b) => a.title.localeCompare(b.title)).map(b => {
+    const ov = isOverdue(b);
+    const bc = b.status === 'disponible' ? 'badge-avail' : (ov ? 'badge-overdue' : 'badge-lend');
+    const bt = b.status === 'disponible' ? 'Disponible' : (ov ? `⚠️ Vencido +${diasVencido(b)}d` : 'En préstamo');
+    const li = b.status === 'prestado' ? `
+      <div class="loan-info ${ov ? 'overdue' : ''}">
+        👤 ${esc(b.loanStudent || '—')} · ${esc(b.loanControl || '—')}<br>
+        📅 ${b.loanDate || '—'} → ${b.loanDueDate || '—'}
+        ${ov ? `<br>💰 Multa: $${calcMulta(b)}` : ''}
+      </div>` : '';
+    // CORRECCIÓN #9: validar color antes de usarlo en style attribute
+    const colorSeguro = isValidColor(b.color) ? b.color : '#ccc';
+    return `
+      <div class="admin-book-item">
+        <div style="width:14px;height:40px;border-radius:3px;background:${colorSeguro};flex-shrink:0;"></div>
+        <div class="book-meta">
+          <strong>${esc(b.title)}</strong>
+          <span>${esc(b.author)} · ${esc(b.genre)} · ${b.year}${b.isbn ? ' · ' + esc(b.isbn) : ''}</span>
+          ${li}
+        </div>
+        <span class="badge ${bc}" style="white-space:nowrap;">${bt}</span>
+        ${b.status === 'disponible'
+          ? `<button class="btn-warn"    onclick="openLoanModal('${b.firebaseId}')">Prestar</button>`
+          : `<button class="btn-success" onclick="returnBook('${b.firebaseId}',this)">Devolver</button>`
+        }
+        <button class="btn-danger" onclick="removeBook('${b.firebaseId}',this)">Dar de baja</button>
+      </div>`;
+  }).join('');
+}
+
+/* ══════════════════════════════
+   RENDER: HISTORIAL
+══════════════════════════════ */
+function renderHistory() {
+  const q      = document.getElementById('histSearchInput').value.toLowerCase();
+  const action = document.getElementById('histFilterAction').value;
+  const list   = document.getElementById('historyList');
+
+  const filtered = loanHistory.filter(h => {
+    const mq = (h.bookTitle || '').toLowerCase().includes(q)
+             || (h.student  || '').toLowerCase().includes(q)
+             || (h.control  || '').toLowerCase().includes(q);
+    return mq && (action === 'all' || h.action === action);
+  });
+
+  if (!filtered.length) {
+    list.innerHTML = '<p style="color:var(--muted);font-size:.9rem;">Sin registros.</p>'; return;
+  }
+  list.innerHTML = filtered.map(h => `
+    <div class="history-item">
+      <div class="hi-icon">${h.action === 'prestado' ? '📤' : '📥'}</div>
+      <div class="hi-body">
+        <strong>${esc(h.bookTitle)}</strong> — ${h.action === 'prestado' ? 'Prestado' : 'Devuelto'}
+        <br><span style="color:var(--muted)">👤 ${esc(h.student)} · ${esc(h.control)}</span>
+        ${h.action === 'prestado' ? `<br><span style="color:var(--muted)">📅 Dev: ${h.dueDate || '—'}</span>` : ''}
+        ${h.multaCobrada && h.multaCobrada !== '0.00'
+          ? `<br><span style="color:var(--danger)">💰 Multa: $${h.multaCobrada}</span>` : ''}
+      </div>
+      <div class="hi-date">${h.action === 'prestado' ? h.loanDate || '' : h.returnDate || ''}</div>
+    </div>`).join('');
+}
+
+/* ══════════════════════════════
+   RENDER: MULTAS
+══════════════════════════════ */
+function renderMultas() {
+  const list    = document.getElementById('multasList');
+  const vencidos = books.filter(b => isOverdue(b));
+  if (!vencidos.length) {
+    list.innerHTML = '<p style="color:var(--success);font-size:.9rem;">✅ Sin préstamos vencidos.</p>'; return;
+  }
+  list.innerHTML = vencidos.map(b => `
+    <div class="multa-item">
+      <div class="multa-meta">
+        <strong>${esc(b.title)}</strong>
+        <span>👤 ${esc(b.loanStudent)} · ${esc(b.loanControl)}</span>
+        <span>📅 Venció: ${b.loanDueDate} · ${diasVencido(b)} días · $${b.multaDiaria || 2}/día</span>
+      </div>
+      <div class="multa-amount">$${calcMulta(b)}</div>
+    </div>`).join('');
+}
+
+/* ══════════════════════════════
+   EXPORTAR EXCEL
+══════════════════════════════ */
+document.getElementById('btnExcelInventario').addEventListener('click', () => {
+  const data = books.map(b => ({
+    'Título': b.title, 'Autor': b.author, 'Género': b.genre, 'Año': b.year,
+    'ISBN': b.isbn || '', 'Ejemplares': b.copies || 1, 'Estado': b.status,
+    'Alumno': b.loanStudent || '', 'N° Control': b.loanControl || '',
+    'Préstamo': b.loanDate || '', 'Devolución': b.loanDueDate || '',
+    'Multa/día ($)': b.multaDiaria || 2,
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Inventario');
+  XLSX.writeFile(wb, `inventario_cbtis198_${today()}.xlsx`);
+  showToast('📗 Excel de inventario descargado.');
+});
+
+document.getElementById('btnExcelHistorial').addEventListener('click', () => {
+  const data = loanHistory.map(h => ({
+    'Libro': h.bookTitle, 'Alumno': h.student, 'N° Control': h.control,
+    'Acción': h.action, 'Fecha préstamo': h.loanDate || '',
+    'Fecha devolución': h.returnDate || '', 'Devolver antes de': h.dueDate || '',
+    'Multa cobrada ($)': h.multaCobrada || '0',
+  }));
+  const ws = XLSX.utils.json_to_sheet(data);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Historial');
+  XLSX.writeFile(wb, `historial_cbtis198_${today()}.xlsx`);
+  showToast('📘 Excel de historial descargado.');
+});
+
+/* ══════════════════════════════
+   EXPORTAR PDF
+══════════════════════════════ */
+document.getElementById('btnPDFInventario').addEventListener('click', () => {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  pdf.setFontSize(14); pdf.setTextColor(0, 143, 57);
+  pdf.text('CBTis 198 - Inventario de Biblioteca', 14, 14);
+  pdf.setFontSize(8); pdf.setTextColor(120, 120, 120);
+  pdf.text(`Generado: ${new Date().toLocaleDateString('es-MX')}`, 14, 20);
+  pdf.autoTable({
+    startY: 24,
+    head: [['Título','Autor','Género','Año','ISBN','Ej.','Estado','Alumno','N° Control','Vence']],
+    body: books.map(b => [
+      b.title, b.author, b.genre, b.year, b.isbn || '', b.copies || 1,
+      b.status, b.loanStudent || '', b.loanControl || '', b.loanDueDate || '',
+    ]),
+    headStyles:          { fillColor: [0,143,57], textColor: 255, fontSize: 8 },
+    bodyStyles:          { fontSize: 7.5 },
+    alternateRowStyles:  { fillColor: [245,255,250] },
+  });
+  pdf.save(`inventario_cbtis198_${today()}.pdf`);
+  showToast('📄 PDF de inventario descargado.');
+});
+
+document.getElementById('btnPDFHistorial').addEventListener('click', () => {
+  const { jsPDF } = window.jspdf;
+  const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  pdf.setFontSize(14); pdf.setTextColor(0, 143, 57);
+  pdf.text('CBTis 198 - Historial de Préstamos', 14, 14);
+  pdf.setFontSize(8); pdf.setTextColor(120, 120, 120);
+  pdf.text(`Generado: ${new Date().toLocaleDateString('es-MX')}`, 14, 20);
+  pdf.autoTable({
+    startY: 24,
+    head: [['Libro','Alumno','N° Control','Acción','Fecha préstamo','Fecha devolución','Devolver antes de','Multa ($)']],
+    body: loanHistory.map(h => [
+      h.bookTitle, h.student, h.control, h.action,
+      h.loanDate || '', h.returnDate || '', h.dueDate || '', h.multaCobrada || '0',
+    ]),
+    headStyles:         { fillColor: [0,143,57], textColor: 255, fontSize: 8 },
+    bodyStyles:         { fontSize: 7.5 },
+    alternateRowStyles: { fillColor: [245,255,250] },
+  });
+  pdf.save(`historial_cbtis198_${today()}.pdf`);
+  showToast('📄 PDF de historial descargado.');
+});
+
+/* ══════════════════════════════
+   REFRESH GLOBAL
+══════════════════════════════ */
+function refresh() {
+  populateGenreFilter();
+  renderStats();
+  renderBooks();
+  if (adminLoggedIn) {
+    if (activeTab === 'gestion') renderAdminList();
+    if (activeTab === 'multas')  renderMultas();
+  }
+}
+
+</script>
+</body>
+</html>
